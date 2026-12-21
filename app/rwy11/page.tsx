@@ -67,7 +67,7 @@ export default function Runway11Page() {
     let active = true;
     const refresh = async () => {
       try {
-        const response = await fetch("http://localhost:8000/api/flights", { cache: "no-store" });
+        const response = await fetch("/api/flights", { cache: "no-store" });
         if (!response.ok) throw new Error(`Flight service returned ${response.status}`);
         const data: FlightState[] = await response.json();
         if (active) {
@@ -94,26 +94,30 @@ export default function Runway11Page() {
 
   useEffect(() => {
     const activeIds = new Set(approaches.map((approach) => approach.flight.icao24));
-    setDisplayedApproaches((current) => {
-      const previousById = new Map(current.map((entry) => [entry.approach.flight.icao24, entry]));
-      const active = approaches.map((approach) => ({
-        approach,
-        phase: previousById.has(approach.flight.icao24) ? "visible" as const : "entering" as const,
-      }));
-      const leaving = current
-        .filter((entry) => !activeIds.has(entry.approach.flight.icao24))
-        .map((entry) => ({ ...entry, phase: "exiting" as const }));
-      return [...active, ...leaving];
-    });
 
+    let transitionFrame: number | undefined;
     const frame = requestAnimationFrame(() => {
-      setDisplayedApproaches((current) =>
-        current.map((entry) =>
-          activeIds.has(entry.approach.flight.icao24) && entry.phase === "entering"
-            ? { ...entry, phase: "visible" }
-            : entry
-        )
-      );
+      setDisplayedApproaches((current) => {
+        const previousById = new Map(current.map((entry) => [entry.approach.flight.icao24, entry]));
+        const active = approaches.map((approach) => ({
+          approach,
+          phase: previousById.has(approach.flight.icao24) ? "visible" as const : "entering" as const,
+        }));
+        const leaving = current
+          .filter((entry) => !activeIds.has(entry.approach.flight.icao24))
+          .map((entry) => ({ ...entry, phase: "exiting" as const }));
+        return [...active, ...leaving];
+      });
+
+      transitionFrame = requestAnimationFrame(() => {
+        setDisplayedApproaches((current) =>
+          current.map((entry) =>
+            activeIds.has(entry.approach.flight.icao24) && entry.phase === "entering"
+              ? { ...entry, phase: "visible" }
+              : entry
+          )
+        );
+      });
     });
     const cleanup = setTimeout(() => {
       setDisplayedApproaches((current) =>
@@ -123,6 +127,7 @@ export default function Runway11Page() {
 
     return () => {
       cancelAnimationFrame(frame);
+      if (transitionFrame !== undefined) cancelAnimationFrame(transitionFrame);
       clearTimeout(cleanup);
     };
   }, [approaches]);

@@ -36,7 +36,7 @@ export default function FlightTracker() {
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [observedAt, setObservedAt] = useState<number | null>(null);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(0);
   const [tracesEnabled, setTracesEnabled] = useState(true);
   const [predictionsEnabled, setPredictionsEnabled] = useState(true);
   const [trails, setTrails] = useState<Record<string, { points: FlightObservation[] }>>({});
@@ -55,15 +55,13 @@ export default function FlightTracker() {
   }, []);
 
   const fetchLiveFlights = async () => {
-    setLoading(true);
     try {
-      const res = await fetch("http://localhost:8000/api/flights", {
+      const res = await fetch("/api/flights", {
         method: "GET",
         headers: {
-          "Accept": "application/json",
-          "Content-Type": "application/json"
+          "Accept": "application/json"
         },
-        mode: "cors"
+        cache: "no-store"
       });
       if (!res.ok) throw new Error("Backend server error");
       const data: FlightState[] = await res.json();
@@ -105,10 +103,18 @@ export default function FlightTracker() {
     }
   };
 
+  const refreshLiveFlights = () => {
+    setLoading(true);
+    void fetchLiveFlights();
+  };
+
   useEffect(() => {
-    fetchLiveFlights();
-    const interval = setInterval(fetchLiveFlights, 20000);
-    return () => clearInterval(interval);
+    const initialRefresh = setTimeout(() => void fetchLiveFlights(), 0);
+    const interval = setInterval(() => void fetchLiveFlights(), 20000);
+    return () => {
+      clearTimeout(initialRefresh);
+      clearInterval(interval);
+    };
   }, []);
 
   const approachingAircraft = useMemo(() => {
@@ -176,7 +182,7 @@ export default function FlightTracker() {
 
         <div style={{ marginTop: "10px", display: "flex", alignItems: "center", gap: "8px" }}>
           <button
-            onClick={fetchLiveFlights}
+            onClick={refreshLiveFlights}
             disabled={loading}
             style={{
               backgroundColor: "transparent",
@@ -298,7 +304,6 @@ export default function FlightTracker() {
                   url="/tiles/{z}/{x}/{y}.png"
                   minZoom={10}
                   maxZoom={13}
-                  errorTileUrl="https://tile.openstreetmap.de/{z}/{x}/{y}.png"
                 />
 
                 {tracesEnabled && Object.entries(trails).flatMap(([icao24, trail]) =>

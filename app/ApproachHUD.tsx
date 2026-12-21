@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronUp, Radio, Compass, Plane, Navigation, CheckCircle2, ExternalLink } from "lucide-react";
+import { ChevronDown, ChevronUp, Radio, ExternalLink } from "lucide-react";
 import { FlightState } from "./types";
 import { RUNWAYS, detectAllApproaches, ApproachFlight } from "./approachDetection";
 
