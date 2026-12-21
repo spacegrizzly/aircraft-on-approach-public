@@ -1,8 +1,7 @@
 services:
   backend:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
+    image: ghcr.io/spacegrizzly/aircraft-on-approach-public-backend:${APP_VERSION:-latest}
+    pull_policy: always
     init: true
     read_only: true
     tmpfs:
@@ -33,11 +32,8 @@ services:
         max-file: "3"
 
   frontend:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        BACKEND_URL: http://backend:8000
+    image: ghcr.io/spacegrizzly/aircraft-on-approach-public-frontend:${APP_VERSION:-latest}
+    pull_policy: always
     init: true
     read_only: true
     tmpfs:
@@ -78,9 +74,8 @@ services:
   tile-downloader:
     profiles:
       - tools
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
+    image: ghcr.io/spacegrizzly/aircraft-on-approach-public-backend:${APP_VERSION:-latest}
+    pull_policy: always
     user: "${TILE_DOWNLOAD_UID:-1000}:${TILE_DOWNLOAD_GID:-1000}"
     command:
       - python

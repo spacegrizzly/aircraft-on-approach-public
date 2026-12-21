@@ -77,6 +77,7 @@ aircraft-on-approach/
 │   └── types.ts                 # TypeScript data contracts (FlightState, ApproachFlight)
 ├── Dockerfile                   # Multi-stage frontend image
 ├── compose.yaml                 # Frontend, API, and map-cache downloader
+├── compose.build.yaml           # Optional local image builds
 ├── backend/
 │   ├── Dockerfile              # ARM64-compatible production API image
 │   ├── requirements.txt        # Pinned Python dependencies
@@ -101,25 +102,40 @@ cd aircraft-on-approach-public
 cp .env.example .env
 ```
 
-On Linux, set `TILE_DOWNLOAD_UID` and `TILE_DOWNLOAD_GID` in `.env` to the user and group IDs that own the checkout (for example, `id -u` and `id -g`). Download the local map cache once, then build and start the services:
+On Linux, set `TILE_DOWNLOAD_UID` and `TILE_DOWNLOAD_GID` in `.env` to the user and group IDs that own the checkout (for example, `id -u` and `id -g`). Download the local map cache once, then pull and start the published images:
 
 ```sh
+docker compose pull
 docker compose run --rm tile-downloader
-docker compose up -d --build
+docker compose up -d
 docker compose ps
 docker compose logs -f
 ```
+
+Compose uses the moving `latest` release tag by default and `pull_policy: always`, so `docker compose pull` and `docker compose up` check the registry for current images. Set `APP_VERSION=0.2.0` in `.env` to pin a specific release instead. Pulling does not update a running container until `docker compose up -d` recreates it.
+
+Images are published to GitHub Container Registry for AMD64 and ARM64 when a matching stable `vMAJOR.MINOR.PATCH` tag is pushed. After the first release, set both GHCR packages to public to allow OMV to pull without registry credentials. The current source version is `0.2.0`; the corresponding release images become available after `v0.2.0` is pushed and its publishing workflow completes.
 
 The map downloader skips valid cached tiles. The frontend serves the resulting `public/tiles/` files locally; it does not fall back to a third-party tile server. The tile cache is excluded from Git and Docker build contexts, remains on the host, and can be backed up with the project directory. The map covers zoom levels 10–13; live flight and aircraft metadata still require outbound Internet access.
 
 By default, the web port is bound to `127.0.0.1:3000` so it is not exposed to the LAN. Use OMV's reverse proxy to serve it over HTTPS, or set `APP_BIND_ADDRESS=0.0.0.0` in `.env` to access it directly from the LAN. If binding to the LAN, restrict access with the host firewall. Do not expose the application directly to the public Internet; it has no user authentication. Keep the backend port private to the Compose network.
 
-To update, pull the latest source and rebuild:
+To update to the newest published release:
 
 ```sh
-git pull
-docker compose build --pull
+docker compose pull
 docker compose up -d
+```
+
+### Release versioning
+
+The project follows Semantic Versioning (`MAJOR.MINOR.PATCH`), with `package.json` as the version source. Before a release, use `npm version patch`, `npm version minor`, or `npm version major` (with `--no-git-tag-version`), commit the updated `package.json` and `package-lock.json`, and push a matching `vX.Y.Z` tag. The release workflow verifies the match and publishes immutable `X.Y.Z` and `X.Y` tags plus the moving `latest` tag.
+
+To build from checked-out source instead of pulling GHCR images, use the local override:
+
+```sh
+docker compose -f compose.yaml -f compose.build.yaml run --rm tile-downloader
+docker compose -f compose.yaml -f compose.build.yaml up -d --build
 ```
 
 The one-time map download uses the configured tile mirrors. Check their current usage and redistribution policies before downloading or refreshing a cache; retain the OpenStreetMap attribution shown in the app. To refresh the cache, run `docker compose run --rm tile-downloader` again.

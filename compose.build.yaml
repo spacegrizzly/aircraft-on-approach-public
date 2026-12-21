@@ -1,0 +1,23 @@
+services:
+  backend:
+    image: aircraft-on-approach-public-backend:local
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    pull_policy: build
+
+  frontend:
+    image: aircraft-on-approach-public-frontend:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        BACKEND_URL: http://backend:8000
+    pull_policy: build
+
+  tile-downloader:
+    image: aircraft-on-approach-public-backend:local
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    pull_policy: build
