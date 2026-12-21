@@ -4,10 +4,13 @@
 .junie
 __pycache__
 node_modules
-public
 
 old*
 
-*.ts
 *.tsbuildinfo
-package-lock.json
+
+public/*
+!public/tiles/
+public/tiles/*
+!public/tiles/.gitkeep
+/backend/public/
