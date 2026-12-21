@@ -1,3 +1,4 @@
+import argparse
 import os
 import math
 import time
@@ -20,6 +21,7 @@ TILE_MIRRORS = [
     "https://a.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png",
     "https://b.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png",
 ]
+DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parent.parent / "public" / "tiles"
 
 
 def deg2num(lat_deg: float, lon_deg: float, zoom: int):
@@ -66,8 +68,8 @@ def fetch_single_tile(item):
     tile_file.parent.mkdir(parents=True, exist_ok=True)
 
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-        "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        "User-Agent": "AircraftOnApproach/1.0 (+https://github.com/spacegrizzly/aircraft-on-approach-public)",
+        "Accept": "image/png",
     }
 
     for mirror in TILE_MIRRORS:
@@ -98,8 +100,8 @@ def download_region_tiles(
     min_lon: float = 15.90,
     max_lon: float = 17.10,
     zooms: list = [10, 11, 12, 13],
-    output_dir: str = "public/tiles",
-    max_workers: int = 8,
+    output_dir: str = str(DEFAULT_OUTPUT_DIR),
+    max_workers: int = 4,
 ):
     """
     Downloads authentic OpenStreetMap raster tiles for the Vienna airspace bounding box.
@@ -126,7 +128,7 @@ def download_region_tiles(
     skipped = 0
     failed = 0
 
-    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+    with ThreadPoolExecutor(max_workers=max(1, min(max_workers, 8))) as executor:
         futures = [executor.submit(fetch_single_tile, item) for item in tasks]
         for future in as_completed(futures):
             res = future.result()
@@ -141,7 +143,19 @@ def download_region_tiles(
         f"Finished! Total: {total} | Downloaded: {downloaded}, Skipped (Already cached): {skipped}, Failed: {failed}",
         flush=True,
     )
+    return failed
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Download local map tiles for the Vienna airspace cache.")
+    parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT_DIR), help="Tile cache directory.")
+    parser.add_argument("--max-workers", type=int, default=4, choices=range(1, 9), help="Concurrent tile downloads (1-8).")
+    args = parser.parse_args()
+
+    failed = download_region_tiles(output_dir=args.output_dir, max_workers=args.max_workers)
+    if failed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
-    download_region_tiles()
+    main()

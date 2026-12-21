@@ -53,7 +53,6 @@ export default function MapDisplay({ flights, center }: MapDisplayProps) {
           url="/tiles/{z}/{x}/{y}.png"
           minZoom={10}
           maxZoom={13}
-          errorTileUrl="https://tile.openstreetmap.de/{z}/{x}/{y}.png"
         />
 
         {flights.map((flight) => {
