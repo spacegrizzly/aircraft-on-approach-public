@@ -6,19 +6,15 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional
 from fastapi import FastAPI, Query
-from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 logger = logging.getLogger("uvicorn.error")
 
-app = FastAPI(title="Live Flight Tracker API (OpenSky Network)")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+app = FastAPI(
+    title="Live Flight Tracker API (OpenSky Network)",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
 
 # Configuration center point (Vienna Area Airspace)
@@ -250,11 +246,16 @@ def fetch_opensky_flights(lamin: float, lomin: float, lamax: float, lomax: float
     return flights
 
 
+@app.get("/healthz", include_in_schema=False)
+def health_check():
+    return {"status": "ok"}
+
+
 @app.get("/api/flights", response_model=List[FlightState])
 def get_local_flights(
-    lat: Optional[float] = None,
-    lon: Optional[float] = None,
-    radius: Optional[float] = None,
+    lat: Optional[float] = Query(default=None, ge=-90, le=90),
+    lon: Optional[float] = Query(default=None, ge=-180, le=180),
+    radius: Optional[float] = Query(default=None, gt=0, le=2),
 ):
     global _cached_flights, _last_fetch_time
 
@@ -270,10 +271,10 @@ def get_local_flights(
 
     try:
         flights = fetch_opensky_flights(
-            lamin=center_lat - lat_radius,
-            lomin=center_lon - lon_radius,
-            lamax=center_lat + lat_radius,
-            lomax=center_lon + lon_radius,
+            lamin=max(-90, center_lat - lat_radius),
+            lomin=max(-180, center_lon - lon_radius),
+            lamax=min(90, center_lat + lat_radius),
+            lomax=min(180, center_lon + lon_radius),
         )
         _cached_flights = flights
         _last_fetch_time = now

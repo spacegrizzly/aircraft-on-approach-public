@@ -53,10 +53,10 @@ The system combines live ADS-B state vectors from the OpenSky Network, automatic
 
 | Component | Technology | Description |
 | :--- | :--- | :--- |
-| **Frontend Framework** | Next.js 15 (React 19, TypeScript) | Responsive dashboard and state management |
+| **Frontend Framework** | Next.js 16 (React 19, TypeScript) | Responsive dashboard and state management |
 | **Mapping Engine** | Leaflet / React-Leaflet | Canvas tile layer and dynamic rotated SVG aircraft markers |
 | **Styling** | Tailwind CSS 4 & Custom CSS | Dark glassmorphism HUDs, crisp map filters, responsive overlays |
-| **Backend API** | FastAPI (Python 3.10+) | Telemetry aggregation, unit conversions, and CORS middleware |
+| **Backend API** | FastAPI (Python 3.12+) | Internal telemetry aggregation, unit conversions, and caching |
 | **Live Telemetry** | OpenSky Network REST API | Real-time ADS-B state vectors within Vienna bounding box |
 | **Metadata Resolution**| adsbdb / hexdb REST APIs | Parallel resolution of ICAO 24-bit addresses to aircraft model names |
 
@@ -75,7 +75,11 @@ aircraft-on-approach/
 │   ├── page.tsx                 # Main application dashboard page
 │   ├── RunwayLayout.tsx         # SVG runway schematic & approach vector HUD
 │   └── types.ts                 # TypeScript data contracts (FlightState, ApproachFlight)
+├── Dockerfile                   # Multi-stage frontend image
+├── compose.yaml                 # Frontend, API, and map-cache downloader
 ├── backend/
+│   ├── Dockerfile              # ARM64-compatible production API image
+│   ├── requirements.txt        # Pinned Python dependencies
 │   ├── download_tiles.py        # Tile cache generator with mirror fallbacks & validation
 │   └── main.py                  # FastAPI telemetry backend with OpenSky integration & caching
 ├── public/
@@ -87,11 +91,55 @@ aircraft-on-approach/
 
 ---
 
-## Getting Started
+## Deploy with Docker Compose
+
+The recommended deployment uses Docker Compose and works on 64-bit OpenMediaVault or Raspberry Pi OS. Docker Engine and the Compose v2 plugin are required. The same Dockerfiles build on ARM64 Raspberry Pi systems and AMD64 development machines; no emulation or architecture override is needed on the target host.
+
+```sh
+git clone https://github.com/spacegrizzly/aircraft-on-approach-public.git
+cd aircraft-on-approach-public
+cp .env.example .env
+```
+
+On Linux, set `TILE_DOWNLOAD_UID` and `TILE_DOWNLOAD_GID` in `.env` to the user and group IDs that own the checkout (for example, `id -u` and `id -g`). Download the local map cache once, then build and start the services:
+
+```sh
+docker compose run --rm tile-downloader
+docker compose up -d --build
+docker compose ps
+docker compose logs -f
+```
+
+The map downloader skips valid cached tiles. The frontend serves the resulting `public/tiles/` files locally; it does not fall back to a third-party tile server. The tile cache is excluded from Git and Docker build contexts, remains on the host, and can be backed up with the project directory. The map covers zoom levels 10–13; live flight and aircraft metadata still require outbound Internet access.
+
+By default, the web port is bound to `127.0.0.1:3000` so it is not exposed to the LAN. Use OMV's reverse proxy to serve it over HTTPS, or set `APP_BIND_ADDRESS=0.0.0.0` in `.env` to access it directly from the LAN. If binding to the LAN, restrict access with the host firewall. Do not expose the application directly to the public Internet; it has no user authentication. Keep the backend port private to the Compose network.
+
+To update, pull the latest source and rebuild:
+
+```sh
+git pull
+docker compose build --pull
+docker compose up -d
+```
+
+The one-time map download uses the configured tile mirrors. Check their current usage and redistribution policies before downloading or refreshing a cache; retain the OpenStreetMap attribution shown in the app. To refresh the cache, run `docker compose run --rm tile-downloader` again.
+
+### Deployment security and operations
+
+- The API is reachable only by the frontend on the Compose network. CORS and interactive API documentation are disabled; requests use the same-origin `/api` path.
+- Runtime containers run as non-root with read-only root filesystems, dropped Linux capabilities, `no-new-privileges`, health checks, and bounded JSON logs.
+- The flight endpoint validates coordinate and radius ranges. No credentials or secrets are required.
+- Keep Docker Engine, OMV, and the base images updated. Use an HTTPS reverse proxy for remote access and add authentication at that proxy if access is not limited to a trusted LAN.
+
+### Raspberry Pi sizing
+
+Use a 64-bit OS image. A Pi 4 with 4 GB RAM or more is recommended when building the frontend image on-device; builds can use substantially more memory than the running services. For 2 GB models, build the ARM64 images on another machine with Buildx or use swap, then deploy them on the Pi. The Compose runtime limits are 768 MB for the frontend and 384 MB for the backend; adjust if your workload or host requires it.
+
+## Development setup
 
 ### Prerequisites
-- **Node.js**: v18.18.0 or higher
-- **Python**: v3.10 or higher
+- **Node.js**: v20.9.0 or higher (Node.js 22 LTS recommended)
+- **Python**: v3.12 or higher
 - **Package Managers**: `npm` and `pip`
 
 ---
@@ -102,15 +150,15 @@ npm install
 ```
 
 ### Step 2: Install Backend Dependencies
-Ensure the required Python packages are installed:
+Install the pinned backend dependencies:
 ```powershell
-pip install fastapi uvicorn pydantic requests
+pip install -r backend/requirements.txt
 ```
 
 ---
 
-### Step 3: Populate Local Map Tiles (Optional / Pre-cached)
-The project includes pre-cached map tiles for zoom levels 10 to 13. If you wish to refresh or verify all 1,150 regional map tiles:
+### Step 3: Populate Local Map Tiles
+To download or refresh the regional map cache (zoom levels 10–13):
 ```powershell
 python backend/download_tiles.py
 ```
@@ -156,9 +204,11 @@ npm run start
 Fetches current flights within the configured airspace bounding box.
 
 **Query Parameters (Optional):**
-- `lat` (*float*): Center latitude (default: `48.15`)
-- `lon` (*float*): Center longitude (default: `16.50`)
-- `radius` (*float*): Latitude radius in degrees (default: `0.8`)
+- `lat` (*float*, `-90` to `90`): Center latitude (default: `48.15`)
+- `lon` (*float*, `-180` to `180`): Center longitude (default: `16.50`)
+- `radius` (*float*, greater than `0` and at most `2`): Latitude radius in degrees (default: `0.8`)
+
+Out-of-range values are rejected with `HTTP 422`.
 
 **Sample Response (`HTTP 200 OK`):**
 ```json

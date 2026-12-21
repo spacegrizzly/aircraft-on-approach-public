@@ -1,0 +1,15 @@
+.git
+.idea
+.junie
+.qodo
+.next
+node_modules
+**/node_modules
+**/__pycache__
+*.py[cod]
+backend/public
+*.tsbuildinfo
+.env*
+!.env.example
+public/tiles/*
+!public/tiles/.gitkeep
